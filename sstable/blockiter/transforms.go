@@ -43,7 +43,7 @@ func (t *Transforms) HasSyntheticPrefix() bool {
 	return t.SyntheticPrefixAndSuffix.HasPrefix()
 }
 
-func (t *Transforms) SyntheticPrefix() []byte {
+func (t *Transforms) SyntheticPrefix() SyntheticPrefix {
 	return t.SyntheticPrefixAndSuffix.Prefix()
 }
 
@@ -72,7 +72,7 @@ func (t *FragmentTransforms) HasSyntheticPrefix() bool {
 	return t.SyntheticPrefixAndSuffix.HasPrefix()
 }
 
-func (t *FragmentTransforms) SyntheticPrefix() []byte {
+func (t *FragmentTransforms) SyntheticPrefix() SyntheticPrefix {
 	return t.SyntheticPrefixAndSuffix.Prefix()
 }
 
@@ -160,6 +160,20 @@ func (sp SyntheticPrefix) Invert(key []byte) []byte {
 		panic(errors.AssertionFailedf("unexpected prefix: %s", key))
 	}
 	return res
+}
+
+// InvertSeekKey maps a seek key into the space of the stored keys by removing
+// the synthetic prefix. Only the key's prefix (as defined by split) is compared
+// against the synthetic prefix: a comparer may order suffixes by something
+// other than their bytes. If the key's prefix does not begin with the synthetic
+// prefix, cmp orders the key before (-1) or after (+1) every surfaced key, and
+// the inverted key is nil.
+func (sp SyntheticPrefix) InvertSeekKey(key []byte, split base.Split) (inverted []byte, cmp int) {
+	// A key whose prefix is a strict byte prefix of sp compares as -1.
+	if cmp = bytes.Compare(key[:min(split(key), len(sp))], sp); cmp != 0 {
+		return nil, cmp
+	}
+	return key[len(sp):], 0
 }
 
 // SyntheticPrefixAndSuffix is a more compact way of representing both a

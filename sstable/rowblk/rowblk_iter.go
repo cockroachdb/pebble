@@ -573,13 +573,11 @@ func (i *Iter) SeekGE(key []byte, flags base.SeekGEFlags) *base.InternalKV {
 	}
 	searchKey := key
 	if i.transforms.HasSyntheticPrefix() {
-		syntheticPrefix := i.transforms.SyntheticPrefix()
-		if !bytes.HasPrefix(key, syntheticPrefix) {
-			// The seek key is before or after the entire block of keys that start
-			// with SyntheticPrefix. To determine which, we need to compare against a
-			// valid key in the block. We use firstUserKey which has the synthetic
-			// prefix.
-			if i.cmp(i.firstUserKey, key) >= 0 {
+		var cmp int
+		if searchKey, cmp = i.transforms.SyntheticPrefix().InvertSeekKey(key, i.split); cmp != 0 {
+			// The seek key is before (cmp < 0) or after (cmp > 0) the entire block of
+			// keys that start with SyntheticPrefix (see SyntheticPrefix.InvertSeekKey).
+			if cmp < 0 {
 				return i.First()
 			}
 			// Set the offset to the end of the block to mimic the offset of an
@@ -589,7 +587,6 @@ func (i *Iter) SeekGE(key []byte, flags base.SeekGEFlags) *base.InternalKV {
 			i.nextOffset = i.restarts
 			return nil
 		}
-		searchKey = key[len(syntheticPrefix):]
 	}
 
 	i.clearCache()
@@ -756,13 +753,11 @@ func (i *Iter) SeekLT(key []byte, flags base.SeekLTFlags) *base.InternalKV {
 	}
 	searchKey := key
 	if i.transforms.HasSyntheticPrefix() {
-		syntheticPrefix := i.transforms.SyntheticPrefix()
-		if !bytes.HasPrefix(key, syntheticPrefix) {
-			// The seek key is before or after the entire block of keys that start
-			// with SyntheticPrefix. To determine which, we need to compare against a
-			// valid key in the block. We use firstUserKey which has the synthetic
-			// prefix.
-			if i.cmp(i.firstUserKey, key) < 0 {
+		var cmp int
+		if searchKey, cmp = i.transforms.SyntheticPrefix().InvertSeekKey(key, i.split); cmp != 0 {
+			// The seek key is before (cmp < 0) or after (cmp > 0) the entire block of
+			// keys that start with SyntheticPrefix (see SyntheticPrefix.InvertSeekKey).
+			if cmp > 0 {
 				return i.Last()
 			}
 			// Set the offset to the beginning of the block to mimic an exhausted
@@ -772,7 +767,6 @@ func (i *Iter) SeekLT(key []byte, flags base.SeekLTFlags) *base.InternalKV {
 			i.nextOffset = 0
 			return nil
 		}
-		searchKey = key[len(syntheticPrefix):]
 	}
 
 	i.clearCache()
