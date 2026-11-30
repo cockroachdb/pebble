@@ -63,7 +63,7 @@ func TestKeyspanBlock(t *testing.T) {
 				SyntheticSeqNum:          block.SyntheticSeqNum(syntheticSeqNum),
 				SyntheticPrefixAndSuffix: block.MakeSyntheticPrefixAndSuffix([]byte(syntheticPrefix), []byte(syntheticSuffix)),
 			}
-			iter.init(base.DefaultComparer.Compare, &kr, transforms)
+			iter.init(base.DefaultComparer, &kr, transforms)
 			return keyspan.RunFragmentIteratorCmd(&iter, td.Input, nil)
 		default:
 			return fmt.Sprintf("unknown command: %s", td.Cmd)
@@ -95,7 +95,7 @@ func TestKeyspanBlockPooling(t *testing.T) {
 	getBlockAndIterate := func() {
 		cv := ch.Get(base.DiskFileNum(1), 0)
 		require.NotNil(t, cv)
-		it := NewKeyspanIter(testkeys.Comparer.Compare, block.CacheBufferHandle(cv), block.NoFragmentTransforms)
+		it := NewKeyspanIter(testkeys.Comparer, block.CacheBufferHandle(cv), block.NoFragmentTransforms)
 		defer it.Close()
 		s, err := it.First()
 		require.NoError(t, err)
@@ -167,7 +167,7 @@ func benchmarkKeyspanBlockRangeDeletions(b *testing.B, numSpans, keysPerSpan, ke
 	kr.Init(w.Finish())
 
 	var it KeyspanIter
-	it.init(base.DefaultComparer.Compare, &kr, block.NoFragmentTransforms)
+	it.init(base.DefaultComparer, &kr, block.NoFragmentTransforms)
 	b.Run("SeekGE", func(b *testing.B) {
 		rng := rand.New(rand.NewPCG(0, uint64(time.Now().UnixNano())))
 
