@@ -413,7 +413,8 @@ L6:
   600010:[0010#10,SET-0010#10,SET]: 1 bytes (1B)
 Picked: L5->L6: 2.0
 
-pick ongoing=(5,6)
+pick
+L5 500001 -> L6 600001
 ----
 Initial state before pick:
 L0:
@@ -496,7 +497,8 @@ L4->L5: 10.0
 L4->L5: 7.7
   400008:[0008#8,SET-0008#8,SET] marked as compacting
 
-pick ongoing=(5,6)
+pick
+L5 500001 -> L6 600001
 ----
 Initial state before pick:
 L0:
@@ -543,12 +545,13 @@ Picked: L4->L5: 12.0
 
 # We won't pick any compaction because the calculated compaction
 # concurrency is <= 2.
-pick ongoing=(0,4)
+pick
+L0 000001 000002 -> L4 400001
 ----
 Initial state before pick:
 L0:
   000001:[0001#1,SET-0001#1,SET]: 1 bytes (1B) (IsCompacting)
-  000002:[0001#2,SET-0001#2,SET]: 1 bytes (1B)
+  000002:[0001#2,SET-0001#2,SET]: 1 bytes (1B) (IsCompacting)
   000003:[0001#3,SET-0001#3,SET]: 1 bytes (1B)
   000004:[0001#4,SET-0001#4,SET]: 1 bytes (1B)
   000005:[0001#5,SET-0001#5,SET]: 1 bytes (1B)
@@ -559,15 +562,15 @@ L0:
   000010:[0001#10,SET-0001#10,SET]: 1 bytes (1B)
 L4:
   400001:[0001#1,SET-0001#1,SET]: 1 bytes (1B) (IsCompacting)
-  400002:[0002#2,SET-0002#2,SET]: 1 bytes (1B) (IsCompacting)
-  400003:[0003#3,SET-0003#3,SET]: 1 bytes (1B) (IsCompacting)
-  400004:[0004#4,SET-0004#4,SET]: 1 bytes (1B) (IsCompacting)
-  400005:[0005#5,SET-0005#5,SET]: 1 bytes (1B) (IsCompacting)
-  400006:[0006#6,SET-0006#6,SET]: 1 bytes (1B) (IsCompacting)
-  400007:[0007#7,SET-0007#7,SET]: 1 bytes (1B) (IsCompacting)
-  400008:[0008#8,SET-0008#8,SET]: 1 bytes (1B) (IsCompacting)
-  400009:[0009#9,SET-0009#9,SET]: 1 bytes (1B) (IsCompacting)
-  400010:[0010#10,SET-0010#10,SET]: 1 bytes (1B) (IsCompacting)
+  400002:[0002#2,SET-0002#2,SET]: 1 bytes (1B)
+  400003:[0003#3,SET-0003#3,SET]: 1 bytes (1B)
+  400004:[0004#4,SET-0004#4,SET]: 1 bytes (1B)
+  400005:[0005#5,SET-0005#5,SET]: 1 bytes (1B)
+  400006:[0006#6,SET-0006#6,SET]: 1 bytes (1B)
+  400007:[0007#7,SET-0007#7,SET]: 1 bytes (1B)
+  400008:[0008#8,SET-0008#8,SET]: 1 bytes (1B)
+  400009:[0009#9,SET-0009#9,SET]: 1 bytes (1B)
+  400010:[0010#10,SET-0010#10,SET]: 1 bytes (1B)
 L5:
   500001:[0001#1,SET-0001#1,SET]: 1 bytes (1B)
   500002:[0002#2,SET-0002#2,SET]: 1 bytes (1B)
@@ -588,7 +591,9 @@ L6:
   600010:[0010#10,SET-0010#10,SET]: 1 bytes (1B)
 Picked: no compaction
 
-pick ongoing=(0,0,0,4)
+pick
+L0 000002 000003 -> L0
+L0 000001 -> L4 400001
 ----
 Initial state before pick:
 L0:
@@ -604,15 +609,15 @@ L0:
   000010:[0001#10,SET-0001#10,SET]: 1 bytes (1B)
 L4:
   400001:[0001#1,SET-0001#1,SET]: 1 bytes (1B) (IsCompacting)
-  400002:[0002#2,SET-0002#2,SET]: 1 bytes (1B) (IsCompacting)
-  400003:[0003#3,SET-0003#3,SET]: 1 bytes (1B) (IsCompacting)
-  400004:[0004#4,SET-0004#4,SET]: 1 bytes (1B) (IsCompacting)
-  400005:[0005#5,SET-0005#5,SET]: 1 bytes (1B) (IsCompacting)
-  400006:[0006#6,SET-0006#6,SET]: 1 bytes (1B) (IsCompacting)
-  400007:[0007#7,SET-0007#7,SET]: 1 bytes (1B) (IsCompacting)
-  400008:[0008#8,SET-0008#8,SET]: 1 bytes (1B) (IsCompacting)
-  400009:[0009#9,SET-0009#9,SET]: 1 bytes (1B) (IsCompacting)
-  400010:[0010#10,SET-0010#10,SET]: 1 bytes (1B) (IsCompacting)
+  400002:[0002#2,SET-0002#2,SET]: 1 bytes (1B)
+  400003:[0003#3,SET-0003#3,SET]: 1 bytes (1B)
+  400004:[0004#4,SET-0004#4,SET]: 1 bytes (1B)
+  400005:[0005#5,SET-0005#5,SET]: 1 bytes (1B)
+  400006:[0006#6,SET-0006#6,SET]: 1 bytes (1B)
+  400007:[0007#7,SET-0007#7,SET]: 1 bytes (1B)
+  400008:[0008#8,SET-0008#8,SET]: 1 bytes (1B)
+  400009:[0009#9,SET-0009#9,SET]: 1 bytes (1B)
+  400010:[0010#10,SET-0010#10,SET]: 1 bytes (1B)
 L5:
   500001:[0001#1,SET-0001#1,SET]: 1 bytes (1B)
   500002:[0002#2,SET-0002#2,SET]: 1 bytes (1B)
@@ -637,7 +642,8 @@ init_cp
 ----
 base: 4
 
-pick ongoing=(0,5)
+pick
+L0 000001 -> L5 500001
 ----
 Initial state before pick:
 L0:
@@ -664,11 +670,11 @@ L4:
   400010:[0010#10,SET-0010#10,SET]: 1 bytes (1B)
 L5:
   500001:[0001#1,SET-0001#1,SET]: 1 bytes (1B) (IsCompacting)
-  500002:[0002#2,SET-0002#2,SET]: 1 bytes (1B) (IsCompacting)
-  500003:[0003#3,SET-0003#3,SET]: 1 bytes (1B) (IsCompacting)
-  500004:[0004#4,SET-0004#4,SET]: 1 bytes (1B) (IsCompacting)
-  500005:[0005#5,SET-0005#5,SET]: 1 bytes (1B) (IsCompacting)
-  500006:[0006#6,SET-0006#6,SET]: 1 bytes (1B) (IsCompacting)
+  500002:[0002#2,SET-0002#2,SET]: 1 bytes (1B)
+  500003:[0003#3,SET-0003#3,SET]: 1 bytes (1B)
+  500004:[0004#4,SET-0004#4,SET]: 1 bytes (1B)
+  500005:[0005#5,SET-0005#5,SET]: 1 bytes (1B)
+  500006:[0006#6,SET-0006#6,SET]: 1 bytes (1B)
 L6:
   600001:[0001#1,SET-0001#1,SET]: 1 bytes (1B)
   600002:[0002#2,SET-0002#2,SET]: 1 bytes (1B)
@@ -719,7 +725,8 @@ L6:
   600009:[0009#9,SET-0009#9,SET]: 1 bytes (1B)
   600010:[0010#10,SET-0010#10,SET]: 1 bytes (1B)
 
-init_cp ongoing=(0,5)
+init_cp
+L0 000001 -> L5
 ----
 base: 4
 
@@ -784,7 +791,8 @@ L6:
   600010:[0010#10,SET-0010#10,SET]: 1 bytes (1B)
 Picked: L0->L4: 1000.0
 
-pick ongoing=(0,6)
+pick
+L0 000001 -> L6 600001
 ----
 Initial state before pick:
 L0:
@@ -810,15 +818,15 @@ L0:
   000020:[0001#20,SET-0001#20,SET]: 1 bytes (1B)
 L6:
   600001:[0001#1,SET-0001#1,SET]: 1 bytes (1B) (IsCompacting)
-  600002:[0002#2,SET-0002#2,SET]: 1 bytes (1B) (IsCompacting)
-  600003:[0003#3,SET-0003#3,SET]: 1 bytes (1B) (IsCompacting)
-  600004:[0004#4,SET-0004#4,SET]: 1 bytes (1B) (IsCompacting)
-  600005:[0005#5,SET-0005#5,SET]: 1 bytes (1B) (IsCompacting)
-  600006:[0006#6,SET-0006#6,SET]: 1 bytes (1B) (IsCompacting)
-  600007:[0007#7,SET-0007#7,SET]: 1 bytes (1B) (IsCompacting)
-  600008:[0008#8,SET-0008#8,SET]: 1 bytes (1B) (IsCompacting)
-  600009:[0009#9,SET-0009#9,SET]: 1 bytes (1B) (IsCompacting)
-  600010:[0010#10,SET-0010#10,SET]: 1 bytes (1B) (IsCompacting)
+  600002:[0002#2,SET-0002#2,SET]: 1 bytes (1B)
+  600003:[0003#3,SET-0003#3,SET]: 1 bytes (1B)
+  600004:[0004#4,SET-0004#4,SET]: 1 bytes (1B)
+  600005:[0005#5,SET-0005#5,SET]: 1 bytes (1B)
+  600006:[0006#6,SET-0006#6,SET]: 1 bytes (1B)
+  600007:[0007#7,SET-0007#7,SET]: 1 bytes (1B)
+  600008:[0008#8,SET-0008#8,SET]: 1 bytes (1B)
+  600009:[0009#9,SET-0009#9,SET]: 1 bytes (1B)
+  600010:[0010#10,SET-0010#10,SET]: 1 bytes (1B)
 Picked: L0->L0: 950.0
 
 # We'll only pick a concurrent compaction if it is "high" priority
@@ -864,7 +872,8 @@ L6:
   600009:[0009#9,SET-0009#9,SET]: 1 bytes (1B)
   600010:[0010#10,SET-0010#10,SET]: 1 bytes (1B)
 
-init_cp ongoing=(0,4)
+init_cp
+L0 000001 -> L4
 ----
 base: 4
 
@@ -892,7 +901,9 @@ L0->L4: 1000.0
   000019:[0001#19,SET-0001#19,SET] marked as compacting
   000020:[0001#20,SET-0001#20,SET] marked as compacting
 
-pick ongoing=(0,5,6,6)
+pick
+L0 000001 -> L5 500001
+L6 600001 600002 -> L6
 ----
 Initial state before pick:
 L0:
@@ -931,7 +942,8 @@ L6:
   600010:[0010#10,SET-0010#10,SET]: 1 bytes (1B)
 Picked: no compaction
 
-pick ongoing=(5,6)
+pick
+L5 500001 -> L6 600001
 ----
 Initial state before pick:
 L0:
@@ -1025,17 +1037,18 @@ L6:
   600010:[0010#10,SET-0010#10,SET]: 1 bytes (1B)
 Picked: L5->L6: 4.0
 
-pick ongoing=(5,6)
+pick
+L5 500002 -> L6 600002
 ----
 Initial state before pick:
 L5:
-  500001:[0001#1,SET-0001#1,SET]: 1 bytes (1B) (IsCompacting)
-  500002:[0002#2,SET-0002#2,SET]: 1 bytes (1B)
+  500001:[0001#1,SET-0001#1,SET]: 1 bytes (1B)
+  500002:[0002#2,SET-0002#2,SET]: 1 bytes (1B) (IsCompacting)
   500003:[0003#3,SET-0003#3,SET]: 1 bytes (1B)
   500004:[0004#4,SET-0004#4,SET]: 1 bytes (1B)
 L6:
-  600001:[0001#1,SET-0001#1,SET]: 1 bytes (1B) (IsCompacting)
-  600002:[0002#2,SET-0002#2,SET]: 1 bytes (1B)
+  600001:[0001#1,SET-0001#1,SET]: 1 bytes (1B)
+  600002:[0002#2,SET-0002#2,SET]: 1 bytes (1B) (IsCompacting)
   600003:[0003#3,SET-0003#3,SET]: 1 bytes (1B)
   600004:[0004#4,SET-0004#4,SET]: 1 bytes (1B)
   600005:[0005#5,SET-0005#5,SET]: 1 bytes (1B)
