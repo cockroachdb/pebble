@@ -7,6 +7,7 @@ package sstable
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/cockroachdb/pebble/sstable/colblk"
 	"github.com/cockroachdb/pebble/sstable/tablefilters/bloom"
 	"github.com/cockroachdb/pebble/vfs"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCopySpan(t *testing.T) {
@@ -198,4 +200,84 @@ func TestCopySpan(t *testing.T) {
 			return ""
 		}
 	})
+}
+
+// TestCopySpanAllocationsPerBlock checks that the bytes CopySpan allocates
+// grow with the number of blocks copied, not with a fixed buffer per read.
+// Caching every other block forces one read per uncached block.
+func TestCopySpanAllocationsPerBlock(t *testing.T) {
+	ctx := context.Background()
+	keySchema := colblk.DefaultKeySchema(testkeys.Comparer, 16)
+	key := func(i int) []byte { return []byte(fmt.Sprintf("k%06d", i)) }
+
+	// copyBytes builds a table with one key per block, caches every other
+	// block, and returns the bytes allocated by one CopySpan over all of it.
+	copyBytes := func(t *testing.T, format TableFormat, n int) uint64 {
+		fs := vfs.NewMem()
+		blockCache := cache.New(64 << 20)
+		defer blockCache.Unref()
+		cacheHandle := blockCache.NewHandle()
+		defer cacheHandle.Close()
+
+		wOpts := WriterOptions{
+			BlockSize:   1,
+			TableFormat: format,
+			Comparer:    testkeys.Comparer,
+			KeySchema:   &keySchema,
+		}
+		f, err := fs.Create("in", vfs.WriteCategoryUnspecified)
+		require.NoError(t, err)
+		w := NewWriter(objstorageprovider.NewFileWritable(f), wOpts)
+		for i := range n {
+			require.NoError(t, w.Set(key(i), []byte("value")))
+		}
+		require.NoError(t, w.Close())
+
+		open := func() objstorage.Readable {
+			f, err := fs.Open("in")
+			require.NoError(t, err)
+			readable, err := objstorage.NewSimpleReadable(f)
+			require.NoError(t, err)
+			return readable
+		}
+		r, err := NewReader(ctx, open(), ReaderOptions{
+			ReaderOptions: block.ReaderOptions{
+				CacheOpts: sstableinternal.CacheOptions{CacheHandle: cacheHandle, FileNum: 1},
+			},
+			Comparer:   testkeys.Comparer,
+			KeySchemas: KeySchemas{keySchema.Name: &keySchema},
+		})
+		require.NoError(t, err)
+		defer r.Close()
+		iter, err := r.NewIter(blockiter.NoTransforms, nil, nil, AssertNoBlobHandles)
+		require.NoError(t, err)
+		for i := 0; i < n; i += 2 {
+			require.NotNil(t, iter.SeekGE(key(i), base.SeekGEFlagsNone))
+		}
+		require.NoError(t, iter.Close())
+
+		out, err := fs.Create("out", vfs.WriteCategoryUnspecified)
+		require.NoError(t, err)
+		input := open()
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		_, err = CopySpan(ctx, input, r, 0, objstorageprovider.NewFileWritable(out), wOpts,
+			base.MakeInternalKey(key(0), base.SeqNumMax, base.InternalKeyKindSet),
+			base.MakeInternalKey(key(n), base.SeqNumMax, base.InternalKeyKindSet))
+		runtime.ReadMemStats(&after)
+		require.NoError(t, err)
+		return after.TotalAlloc - before.TotalAlloc
+	}
+
+	for format := TableFormatPebblev3; format <= TableFormatMax; format++ {
+		t.Run(format.String(), func(t *testing.T) {
+			const small, large = 64, 512
+			perBlock := (copyBytes(t, format, large) - copyBytes(t, format, small)) / (large - small)
+			// Each block holds one small key, so copying it costs a few KB
+			// (about 20 KB under -race), well under a 256 KiB read buffer per
+			// uncached block.
+			require.Less(t, perBlock, uint64(64<<10))
+		})
+	}
 }
