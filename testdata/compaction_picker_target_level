@@ -8,6 +8,22 @@ base: 6
 queue
 ----
 
+# With only L0 populated, an ongoing compaction to L5 sets the base level to L5.
+init l-base-max-bytes=1
+0: 1
+----
+L0:
+  000001:[0001#1,SET-0001#1,SET]: 1 bytes (1B)
+
+init_cp
+----
+base: 6
+
+init_cp
+L0 000001 -> L5
+----
+base: 5
+
 init l-base-max-bytes=1
 6: 1
 ----
