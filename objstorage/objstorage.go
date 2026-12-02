@@ -423,7 +423,7 @@ type RemoteObjectToAttach struct {
 
 // Copy copies the specified range from the input to the output.
 func Copy(ctx context.Context, r ReadHandle, out Writable, offset, length uint64) error {
-	buf := make([]byte, 256<<10)
+	buf := make([]byte, min(length, 256<<10))
 	end := offset + length
 	for offset < end {
 		n := min(end-offset, uint64(len(buf)))
