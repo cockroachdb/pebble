@@ -292,35 +292,23 @@ func TestCompactionPickerTargetLevel(t *testing.T) {
 	var opts *Options
 	var pickerByScore *compactionPickerByScore
 
-	parseInProgress := func(vals []string) ([]compactionInfo, error) {
-		var levels []int
-		for _, s := range vals {
-			l, err := strconv.ParseInt(s, 10, 8)
-			if err != nil {
-				return nil, err
-			}
-			levels = append(levels, int(l))
+	parseInProgress := func(t *testing.T, d *datadriven.TestData) []compactionInfo {
+		t.Helper()
+		require.Empty(t, d.CmdArgs)
+		var files [numLevels][]*manifest.TableMetadata
+		for level := range vers.Levels {
+			files[level] = slices.Collect(vers.Levels[level].All())
 		}
-		if len(levels)%2 != 0 {
-			return nil, errors.New("odd number of levels with ongoing compactions")
-		}
-		var inProgress []compactionInfo
-		for i := 0; i < len(levels); i += 2 {
-			inProgress = append(inProgress, compactionInfo{
-				inputs: []compactionLevel{
-					{level: levels[i]},
-					{level: levels[i+1]},
-				},
-				outputLevel: levels[i+1],
-			})
-		}
-		return inProgress, nil
+		inProgress, err := parseCompactionLines(t, crstrings.Lines(d.Input), files)
+		require.NoError(t, err)
+		return inProgress
 	}
 
 	resetCompacting := func() {
 		for _, files := range vers.Levels {
 			for f := range files.All() {
 				f.CompactionState = manifest.CompactionStateNotCompacting
+				f.IsIntraL0Compacting = false
 			}
 		}
 		latest.l0Organizer.ResetForTesting(vers)
@@ -375,17 +363,8 @@ func TestCompactionPickerTargetLevel(t *testing.T) {
 				}
 				return runVersionFileSizes(vers)
 			case "init_cp":
-				resetCompacting()
-
-				var inProgress []compactionInfo
-				if arg, ok := d.Arg("ongoing"); ok {
-					var err error
-					inProgress, err = parseInProgress(arg.Vals)
-					if err != nil {
-						return err.Error()
-					}
-				}
-
+				defer resetCompacting()
+				inProgress := parseInProgress(t, d)
 				pickerByScore = newCompactionPickerByScore(vers, latest, opts, inProgress)
 				return fmt.Sprintf("base: %d", pickerByScore.baseLevel)
 			case "queue":
@@ -436,58 +415,9 @@ func TestCompactionPickerTargetLevel(t *testing.T) {
 				resetCompacting()
 				return b.String()
 			case "pick":
-				resetCompacting()
-
-				var inProgress []compactionInfo
-				if len(d.CmdArgs) == 1 {
-					arg := d.CmdArgs[0]
-					if arg.Key != "ongoing" {
-						return "unknown arg: " + arg.Key
-					}
-					var err error
-					inProgress, err = parseInProgress(arg.Vals)
-					if err != nil {
-						return err.Error()
-					}
-				}
-
-				var l0InProgress []manifest.L0Compaction
-
-				// Mark files as compacting for each in-progress compaction.
-				for i := range inProgress {
-					c := &inProgress[i]
-					for j, cl := range c.inputs {
-						iter := vers.Levels[cl.level].Iter()
-						for f := iter.First(); ; f = iter.Next() {
-							if f == nil {
-								d.Fatalf(t, "could not find any non-compacting files in L%d", cl.level)
-							}
-							if !f.IsCompacting() {
-								f.CompactionState = manifest.CompactionStateCompacting
-								c.inputs[j].files = iter.Take().Slice()
-								break
-							}
-						}
-					}
-					if c.inputs[0].level == 0 {
-						l0InProgress = append(l0InProgress, manifest.L0Compaction{
-							Bounds:    manifest.KeyRange(opts.Comparer.Compare, c.inputs[0].files.All()),
-							IsIntraL0: c.outputLevel == 0,
-						})
-					}
-					if c.inputs[0].level == 0 && c.outputLevel != 0 {
-						// L0->Lbase: mark all of Lbase as compacting.
-						c.inputs[1].files = vers.Levels[c.outputLevel].Slice()
-						for _, in := range c.inputs {
-							for f := range in.files.All() {
-								f.CompactionState = manifest.CompactionStateCompacting
-							}
-						}
-					}
-				}
-
-				// Make sure the L0Organizer reflects the current in-progress compactions.
-				latest.l0Organizer.InitCompactingFileInfo(l0InProgress)
+				defer resetCompacting()
+				inProgress := parseInProgress(t, d)
+				latest.l0Organizer.InitCompactingFileInfo(inProgressL0Compactions(inProgress))
 
 				var b strings.Builder
 				fmt.Fprintf(&b, "Initial state before pick:\n%s", runVersionFileSizes(vers))
