@@ -2461,3 +2461,88 @@ func TestDisableWAL(t *testing.T) {
 
 	require.NoError(t, d.Close())
 }
+
+// TestOpenErrorOnNewWALAfterReplay verifies that if Open fails while creating
+// a new WAL after replaying an existing WAL, all background goroutines and
+// resources started during Open are cleanly shut down without panicking or
+// leaking.
+func TestOpenErrorOnNewWALAfterReplay(t *testing.T) {
+	defer leaktest.AfterTest(t)()
+
+	runCase := func(t *testing.T, withFileCache, withBlockCache bool) {
+		mem := vfs.NewMem()
+		d, err := Open("db", &Options{FS: mem})
+		require.NoError(t, err)
+		require.NoError(t, d.Set([]byte("k0"), []byte("v0"), Sync))
+		require.NoError(t, d.Flush())
+		require.NoError(t, d.Set([]byte("k1"), []byte("v1"), Sync))
+		require.NoError(t, d.Flush())
+		require.NoError(t, d.Set([]byte("foo"), []byte("bar"), Sync))
+		require.NoError(t, d.DeleteRange([]byte("c"), []byte("g"), Sync))
+		require.NoError(t, d.Close())
+
+		// Inject an error when creating the new WAL (.log) during reopen.
+		// Note that WAL replay + flush will run first and start background
+		// table stats collection; the small read delay on .sst ensures table
+		// stats collection is still in flight when creating the new WAL fails.
+		injectedErr := errors.New("injected WAL create error")
+		errFS := errorfs.Wrap(mem, errorfs.InjectorFunc(func(op errorfs.Op) error {
+			if op.Kind == errorfs.OpCreate && strings.HasSuffix(op.Path, ".log") {
+				return injectedErr
+			}
+			if (op.Kind == errorfs.OpOpen || op.Kind == errorfs.OpFileReadAt) && strings.HasSuffix(op.Path, ".sst") {
+				time.Sleep(10 * time.Millisecond)
+			}
+			return nil
+		}))
+
+		opts := &Options{
+			FS:     errFS,
+			Logger: testutils.Logger{T: t},
+		}
+		if withFileCache {
+			fc := NewFileCache(4, 100)
+			defer fc.Unref()
+			opts.FileCache = fc
+		}
+		if withBlockCache {
+			c := cache.New(1 << 20)
+			defer c.Unref()
+			opts.Cache = c
+		}
+
+		db, err := Open("db", opts)
+		require.ErrorIs(t, err, injectedErr)
+		require.Nil(t, db)
+
+		// Give any unstopped background goroutine a chance to run and panic.
+		time.Sleep(50 * time.Millisecond)
+
+		// Reopening without the injected error must still succeed.
+		reopenOpts := &Options{
+			FS:        mem,
+			FileCache: opts.FileCache,
+			Cache:     opts.Cache,
+			Logger:    testutils.Logger{T: t},
+		}
+		db, err = Open("db", reopenOpts)
+		require.NoError(t, err)
+		val, closer, err := db.Get([]byte("k0"))
+		require.NoError(t, err)
+		require.Equal(t, []byte("v0"), val)
+		require.NoError(t, closer.Close())
+		_, _, err = db.Get([]byte("foo"))
+		require.ErrorIs(t, err, ErrNotFound)
+		require.NoError(t, db.Close())
+	}
+
+	t.Run("default-caches", func(t *testing.T) {
+		runCase(t, false, false)
+	})
+	t.Run("caller-file-cache", func(t *testing.T) {
+		runCase(t, true, false)
+	})
+	t.Run("caller-file-and-block-cache", func(t *testing.T) {
+		runCase(t, true, true)
+	})
+}
