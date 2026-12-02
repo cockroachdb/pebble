@@ -22,7 +22,6 @@ import (
 	"github.com/cockroachdb/pebble/internal/inflight"
 	"github.com/cockroachdb/pebble/internal/invariants"
 	"github.com/cockroachdb/pebble/internal/manifest"
-	"github.com/cockroachdb/pebble/internal/manual"
 	"github.com/cockroachdb/pebble/internal/tombspan"
 	"github.com/cockroachdb/pebble/objstorage"
 	"github.com/cockroachdb/pebble/objstorage/remote"
@@ -147,6 +146,21 @@ func Open(dirname string, opts *Options) (db *DB, err error) {
 		defer opts.Cache.Unref()
 	}
 
+	var ownedFileCache *FileCache
+	defer func() {
+		if ownedFileCache != nil {
+			ownedFileCache.Unref()
+		}
+	}()
+
+	var walManager wal.Manager
+	defer maybeCleanUp(func() error {
+		if walManager != nil {
+			return walManager.Close()
+		}
+		return nil
+	})
+
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &DB{
 		cacheHandle:         opts.Cache.NewHandle(),
@@ -181,39 +195,59 @@ func Open(dirname string, opts *Options) (db *DB, err error) {
 
 	var compactionSchedulerRegistered bool
 	defer func() {
-		// If an error or panic occurs during open, attempt to release the manually
-		// allocated memory resources. Note that rather than look for an error, we
-		// look for the return of a nil DB pointer.
+		// If an error or panic occurs during open, shut down any started
+		// background goroutines and release allocated resources. Note that
+		// rather than look for an error, we look for the return of a nil DB
+		// pointer.
 		if r := recover(); db == nil {
-			// If there's an unused, recycled memtable, we need to release its memory.
-			if obsoleteMemTable := d.memTableRecycle.Swap(nil); obsoleteMemTable != nil {
-				d.freeMemTable(obsoleteMemTable)
+			if compactionSchedulerRegistered {
+				d.compactionSchedulers.Wait()
+				d.compactionScheduler.Unregister()
 			}
 
-			if d.fileCache != nil {
-				_ = d.fileCache.Close()
-			}
-			d.cacheHandle.Close()
+			d.mu.Lock()
+			d.closed.Store(errors.WithStack(ErrClosed))
+			close(d.closedCh)
+			d.bgCtxCancel()
 
-			for _, mem := range d.mu.mem.queue {
-				switch t := mem.flushable.(type) {
-				case *memTable:
-					manual.Free(manual.MemTable, t.arenaBuf)
-					t.arenaBuf = manual.Buf{}
-				}
+			for d.mu.compact.compactingCount > 0 || d.mu.compact.downloadingCount > 0 || d.mu.compact.flushing {
+				d.mu.compact.cond.Wait()
 			}
-			if d.deletePacer != nil {
-				d.deletePacer.Close()
+			for d.mu.tableStats.loading {
+				d.mu.tableStats.cond.Wait()
+			}
+			for d.mu.tableValidation.validating {
+				d.mu.tableValidation.cond.Wait()
+			}
+
+			if d.mu.log.writer != nil {
+				_, _ = d.mu.log.writer.Close()
 			}
 			if d.mu.versions.manifestFile != nil {
 				_ = d.mu.versions.manifestFile.Close()
 			}
+			if d.readState.val != nil {
+				d.readState.val.unrefLocked()
+			}
+			for _, mem := range d.mu.mem.queue {
+				mem.readerUnrefLocked(false)
+			}
+			// If there's an unused, recycled memtable, we need to release its memory.
+			if obsoleteMemTable := d.memTableRecycle.Swap(nil); obsoleteMemTable != nil {
+				d.freeMemTable(obsoleteMemTable)
+			}
+			d.mu.Unlock()
+
+			if d.deletePacer != nil {
+				d.deletePacer.Close()
+			}
+			if d.fileCache != nil {
+				_ = d.fileCache.Close()
+			}
+			d.cacheHandle.Close()
 			if d.iterTracker != nil {
 				d.iterTracker.Close()
 				d.iterTracker = nil
-			}
-			if compactionSchedulerRegistered {
-				d.compactionScheduler.Unregister()
 			}
 			if r != nil {
 				panic(r)
@@ -230,6 +264,8 @@ func Open(dirname string, opts *Options) (db *DB, err error) {
 	d.mu.nextJobID = 1
 	d.mu.mem.nextSize = min(opts.MemTableSize, initialMemTableSize)
 	d.mu.compact.cond.L = &d.mu.Mutex
+	d.mu.tableStats.cond.L = &d.mu.Mutex
+	d.mu.tableValidation.cond.L = &d.mu.Mutex
 	d.mu.compact.inProgress = make(map[compaction]struct{})
 	d.mu.compact.noOngoingFlushStartTime = crtime.NowMono()
 	d.mu.snapshots.snapshotList.init()
@@ -341,12 +377,11 @@ func Open(dirname string, opts *Options) (db *DB, err error) {
 		walOpts.Secondary = walDir
 		opts.WALFailover.Secondary.ID = walDir.ID
 	}
-	walManager, err := wal.Init(walOpts, rs.walsReplay)
+	walManager, err = wal.Init(walOpts, rs.walsReplay)
 	if err != nil {
 		return nil, err
 	}
 
-	defer maybeCleanUp(walManager.Close)
 	d.mu.log.manager = walManager
 
 	// The delete pacer will call calculateDiskAvailableBytes (and thus
@@ -359,7 +394,7 @@ func Open(dirname string, opts *Options) (db *DB, err error) {
 	fileCacheSize := FileCacheSize(opts.MaxOpenFiles)
 	if opts.FileCache == nil {
 		opts.FileCache = NewFileCache(opts.FileCacheShards, fileCacheSize)
-		defer opts.FileCache.Unref()
+		ownedFileCache = opts.FileCache
 	}
 	fileCacheReaderOpts := d.opts.MakeReaderOptions()
 	fileCacheReaderOpts.CompressionCounters = &d.compressionCounters.Decompressed
@@ -484,8 +519,6 @@ func Open(dirname string, opts *Options) (db *DB, err error) {
 		}
 	}
 
-	d.mu.tableStats.cond.L = &d.mu.Mutex
-	d.mu.tableValidation.cond.L = &d.mu.Mutex
 	if !d.opts.ReadOnly {
 		d.maybeCollectTableStatsLocked()
 	}
