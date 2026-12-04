@@ -292,7 +292,7 @@ func TestBlockSyntheticPrefix(t *testing.T) {
 				expect, err := NewIter(bytes.Compare, nil, nil, includedPrefixBlock, blockiter.Transforms{})
 				require.NoError(t, err)
 
-				got, err := NewIter(bytes.Compare, nil, nil, elidedPrefixBlock, blockiter.Transforms{
+				got, err := NewIter(bytes.Compare, nil, base.DefaultSplit, elidedPrefixBlock, blockiter.Transforms{
 					SyntheticPrefixAndSuffix: blockiter.MakeSyntheticPrefixAndSuffix([]byte(prefix), nil),
 				})
 				require.NoError(t, err)
