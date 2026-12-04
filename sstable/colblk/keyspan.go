@@ -287,18 +287,19 @@ func (d *KeyspanDecoder) Describe(f *binfmt.Formatter, tp treeprinter.Node) {
 	f.ToTreePrinter(n)
 }
 
-// searchBoundaryKeys returns the index of the first boundary key greater than
-// or equal to key and whether or not the key was found exactly.
+// searchBoundaryKeysWithSyntheticPrefix returns the index of the first boundary
+// key greater than or equal to key and whether or not the key was found
+// exactly. The boundary keys are compared with the synthetic prefix applied.
 func (d *KeyspanDecoder) searchBoundaryKeysWithSyntheticPrefix(
-	cmp base.Compare, key []byte, syntheticPrefix blockiter.SyntheticPrefix,
+	comparer *base.Comparer, key []byte, syntheticPrefix blockiter.SyntheticPrefix,
 ) (index int, equal bool) {
 	if syntheticPrefix.IsSet() {
-		// The seek key must have the synthetic prefix, otherwise it falls entirely
-		// before or after the block's boundary keys.
-		var keyPrefix []byte
-		keyPrefix, key = splitKey(key, len(syntheticPrefix))
-		if cmp := bytes.Compare(keyPrefix, syntheticPrefix); cmp != 0 {
-			if cmp < 0 {
+		// The seek key's prefix must begin with the synthetic prefix (see
+		// SyntheticPrefix.InvertSeekKey), otherwise it falls entirely before or
+		// after the block's boundary keys.
+		var c int
+		if key, c = syntheticPrefix.InvertSeekKey(key, comparer.Split); c != 0 {
+			if c < 0 {
 				return 0, false
 			}
 			return int(d.boundaryKeysCount), false
@@ -309,7 +310,7 @@ func (d *KeyspanDecoder) searchBoundaryKeysWithSyntheticPrefix(
 	for i < j {
 		h := int(uint(i+j) >> 1) // avoid overflow when computing h
 		// i ≤ h < j
-		switch cmp(key, d.boundaryKeys.At(h)) {
+		switch comparer.Compare(key, d.boundaryKeys.At(h)) {
 		case +1:
 			i = h + 1
 		case 0:
@@ -324,13 +325,13 @@ func (d *KeyspanDecoder) searchBoundaryKeysWithSyntheticPrefix(
 
 // NewKeyspanIter constructs a new iterator over a keyspan columnar block.
 func NewKeyspanIter(
-	cmp base.Compare, h block.BufferHandle, transforms blockiter.FragmentTransforms,
+	comparer *base.Comparer, h block.BufferHandle, transforms blockiter.FragmentTransforms,
 ) *KeyspanIter {
 	i := keyspanIterPool.Get().(*KeyspanIter)
 	i.closeCheck = invariants.CloseChecker{}
 	i.handle = h
 	d := (*KeyspanDecoder)(unsafe.Pointer(h.BlockMetadata()))
-	i.init(cmp, d, transforms)
+	i.init(comparer, d, transforms)
 	return i
 }
 
@@ -379,7 +380,7 @@ func (i *KeyspanIter) Close() {
 // keyspan.FragmentIterator interface.
 type keyspanIter struct {
 	r            *KeyspanDecoder
-	cmp          base.Compare
+	comparer     *base.Comparer
 	transforms   blockiter.FragmentTransforms
 	noTransforms bool
 	span         keyspan.Span
@@ -398,13 +399,12 @@ type keyspanIter struct {
 // Assert that KeyspanIter implements the FragmentIterator interface.
 var _ keyspan.FragmentIterator = (*keyspanIter)(nil)
 
-// init initializes the iterator with the given comparison function and keyspan
-// decoder.
+// init initializes the iterator with the given comparer and keyspan decoder.
 func (i *keyspanIter) init(
-	cmp base.Compare, r *KeyspanDecoder, transforms blockiter.FragmentTransforms,
+	comparer *base.Comparer, r *KeyspanDecoder, transforms blockiter.FragmentTransforms,
 ) {
 	i.r = r
-	i.cmp = cmp
+	i.comparer = comparer
 	i.transforms = transforms
 	i.noTransforms = transforms.NoTransforms()
 	i.span.Start, i.span.End = nil, nil
@@ -425,7 +425,7 @@ func (i *keyspanIter) init(
 // span with an end key greater than the given key.
 func (i *keyspanIter) SeekGE(key []byte) (*keyspan.Span, error) {
 	// Seek among the boundary keys.
-	j, eq := i.r.searchBoundaryKeysWithSyntheticPrefix(i.cmp, key, i.transforms.SyntheticPrefix())
+	j, eq := i.r.searchBoundaryKeysWithSyntheticPrefix(i.comparer, key, i.transforms.SyntheticPrefix())
 	// If the found boundary key does not exactly equal the given key, it's
 	// strictly greater than key. We need to back up one to consider the span
 	// that ends at the this boundary key.
@@ -439,7 +439,7 @@ func (i *keyspanIter) SeekGE(key []byte) (*keyspan.Span, error) {
 // given key. This is equivalent to seeking to the last span with a start
 // key less than the given key.
 func (i *keyspanIter) SeekLT(key []byte) (*keyspan.Span, error) {
-	j, _ := i.r.searchBoundaryKeysWithSyntheticPrefix(i.cmp, key, i.transforms.SyntheticPrefix())
+	j, _ := i.r.searchBoundaryKeysWithSyntheticPrefix(i.comparer, key, i.transforms.SyntheticPrefix())
 	// searchBoundaryKeys seeks to the first boundary key greater than or equal
 	// to key. The span beginning at the boundary key j necessarily does NOT
 	// cover any key less < key (it only contains keys ≥ key). Back up one to

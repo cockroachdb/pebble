@@ -1145,9 +1145,8 @@ func (i *DataBlockIter) IsDataInvalidated() bool {
 // IsLowerBound implements the blockiter.Data interface.
 func (i *DataBlockIter) IsLowerBound(k []byte) bool {
 	if i.transforms.HasSyntheticPrefix() {
-		var keyPrefix []byte
-		keyPrefix, k = splitKey(k, len(i.transforms.SyntheticPrefix()))
-		if cmp := bytes.Compare(keyPrefix, i.transforms.SyntheticPrefix()); cmp != 0 {
+		var cmp int
+		if k, cmp = i.transforms.SyntheticPrefix().InvertSeekKey(k, i.split); cmp != 0 {
 			return cmp < 0
 		}
 	}
@@ -1157,21 +1156,12 @@ func (i *DataBlockIter) IsLowerBound(k []byte) bool {
 	return i.keySeeker.IsLowerBound(k, i.transforms.SyntheticSuffix())
 }
 
-// splitKey splits a key into k[:at] and k[at:].
-func splitKey(k []byte, at int) (before, after []byte) {
-	if len(k) <= at {
-		return k, nil
-	}
-	return k[:at], k[at:]
-}
-
 // seekGEInternal is a wrapper around keySeeker.SeekGE which takes into account
 // the synthetic prefix and suffix.
 func (i *DataBlockIter) seekGEInternal(key []byte, boundRow int, searchDir int8) (row int) {
 	if i.transforms.HasSyntheticPrefix() {
-		var keyPrefix []byte
-		keyPrefix, key = splitKey(key, len(i.transforms.SyntheticPrefix()))
-		if cmp := bytes.Compare(keyPrefix, i.transforms.SyntheticPrefix()); cmp != 0 {
+		var cmp int
+		if key, cmp = i.transforms.SyntheticPrefix().InvertSeekKey(key, i.split); cmp != 0 {
 			if cmp < 0 {
 				return 0
 			}
