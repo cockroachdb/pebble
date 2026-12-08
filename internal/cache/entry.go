@@ -178,7 +178,7 @@ var entriesGoAllocated = valueEntryGoAllocated || buildtags.Race
 const entrySize = unsafe.Sizeof(entry{})
 
 func entryAllocNew() *entry {
-	if invariants.UseFinalizers {
+	if invariants.UseFinalizers && entriesGoAllocated {
 		// We want to allocate each entry independently to check that it has been
 		// properly cleaned up.
 		e := &entry{}
@@ -198,7 +198,7 @@ func entryAllocNew() *entry {
 }
 
 func entryAllocFree(e *entry) {
-	if invariants.UseFinalizers {
+	if invariants.UseFinalizers && entriesGoAllocated {
 		*e = entry{}
 		return
 	}

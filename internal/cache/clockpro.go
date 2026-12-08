@@ -93,13 +93,6 @@ type shard struct {
 	blocks       blockMap // fileNum+offset -> block
 	files        blockMap // fileNum -> list of blocks
 
-	// The blocks and files maps store values in manually managed memory that is
-	// invisible to the Go GC. This is fine for Value and entry objects that are
-	// stored in manually managed memory, but when the "invariants" build tag is
-	// set, all Value and entry objects are Go allocated and the entries map will
-	// contain a reference to every entry.
-	entries map[*entry]struct{}
-
 	handHot  *entry
 	handCold *entry
 	handTest *entry
@@ -126,9 +119,6 @@ func (c *shard) init(maxSize int64) {
 	*c = shard{
 		maxSize:    maxSize,
 		coldTarget: maxSize,
-	}
-	if entriesCanBeGoAllocated && entriesGoAllocated {
-		c.entries = make(map[*entry]struct{})
 	}
 	c.blocks.Init(16)
 	c.files.Init(16)
@@ -422,11 +412,6 @@ func (c *shard) metaAdd(key key, e *entry) bool {
 	}
 
 	c.blocks.Put(key, e)
-	if entriesCanBeGoAllocated && entriesGoAllocated {
-		// Go allocated entries need to be referenced from Go memory. The entries
-		// map provides that reference.
-		c.entries[e] = struct{}{}
-	}
 
 	if c.handHot == nil {
 		// first element
@@ -462,11 +447,6 @@ func (c *shard) metaDel(e *entry) (deletedValue *Value) {
 	e.val = nil
 
 	c.blocks.Delete(e.key)
-	if entriesCanBeGoAllocated && entriesGoAllocated {
-		// Go allocated entries need to be referenced from Go memory. The entries
-		// map provides that reference.
-		delete(c.entries, e)
-	}
 
 	if e == c.handHot {
 		c.handHot = c.handHot.prev()
@@ -497,11 +477,6 @@ func (c *shard) metaDel(e *entry) (deletedValue *Value) {
 // Check that the specified entry is not referenced by the cache.
 func (c *shard) metaCheck(e *entry) {
 	if invariants.Enabled && invariants.Sometimes(1) {
-		if _, ok := c.entries[e]; ok {
-			fmt.Fprintf(os.Stderr, "%p: %s unexpectedly found in entries map\n%s",
-				e, e.key, debug.Stack())
-			os.Exit(1)
-		}
 		if c.blocks.findByValue(e) {
 			fmt.Fprintf(os.Stderr, "%p: %s unexpectedly found in blocks map\n%#v\n%s",
 				e, e.key, &c.blocks, debug.Stack())

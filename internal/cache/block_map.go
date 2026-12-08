@@ -38,11 +38,16 @@ func (blockMapAllocator) Free(v []swiss.Group[key, *entry]) {
 	manual.Free(manual.BlockCacheMap, buf)
 }
 
-var blockMapOptions = []swiss.Option[key, *entry]{
-	swiss.WithHash[key, *entry](fibonacciHash),
-	swiss.WithMaxBucketCapacity[key, *entry](1 << 16),
-	swiss.WithAllocator[key, *entry](blockMapAllocator{}),
-}
+var blockMapOptions = func() []swiss.Option[key, *entry] {
+	opts := []swiss.Option[key, *entry]{
+		swiss.WithHash[key, *entry](fibonacciHash),
+		swiss.WithMaxBucketCapacity[key, *entry](1 << 16),
+	}
+	if !entriesCanBeGoAllocated || !entriesGoAllocated {
+		opts = append(opts, swiss.WithAllocator[key, *entry](blockMapAllocator{}))
+	}
+	return opts
+}()
 
 type blockMap struct {
 	swiss.Map[key, *entry]
