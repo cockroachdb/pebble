@@ -425,9 +425,11 @@ func (i *Iter) First() *base.InternalKV {
 		i.nextMeta = base.KVMeta{}
 	}
 
-	if i.iterKV != nil {
-		i.curSnapshotIdx, i.curSnapshotSeqNum = i.cfg.Snapshots.IndexAndSeqNum(i.iterKV.SeqNum())
+	if i.iterKV == nil {
+		i.err = i.iter.Error()
+		return nil
 	}
+	i.curSnapshotIdx, i.curSnapshotSeqNum = i.cfg.Snapshots.IndexAndSeqNum(i.iterKV.SeqNum())
 	i.pos = iterPosNext
 	i.iterStripeChange = newStripeNewKey
 	return i.Next()

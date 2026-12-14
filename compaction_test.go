@@ -2938,6 +2938,51 @@ func TestCompaction_UpdateVersionFails(t *testing.T) {
 	}
 }
 
+// TestCompactionRangeKeyBlockReadError checks that a range key read error
+// during the compaction iterator's First call fails the compaction instead
+// of making its input appear empty.
+func TestCompactionRangeKeyBlockReadError(t *testing.T) {
+	defer leaktest.AfterTest(t)()
+
+	// Fail the first range key block read during compaction.
+	counter := &errorfs.Counter{Injector: errorfs.ErrInjected.If(errorfs.And(
+		errorfs.OpKindIn("OpFileReadAt", errorfs.MakeOpKinds(errorfs.OpFileReadAt)),
+		errorfs.CallStackIncludes("readRangeKeyBlock"),
+		errorfs.OnIndex(0),
+	))}
+	toggle := &errorfs.Toggle{Injector: counter}
+	d, err := Open("", &Options{
+		FS:                          errorfs.Wrap(vfs.NewMem(), toggle),
+		Comparer:                    testkeys.Comparer,
+		FormatMajorVersion:          internalFormatNewest,
+		DisableAutomaticCompactions: true,
+		DisableTableStats:           true,
+		Logger:                      testutils.Logger{T: t},
+	})
+	require.NoError(t, err)
+	defer func() { require.NoError(t, d.Close()) }()
+
+	// Flush two overlapping tables so the compaction must merge them.
+	for _, value := range []string{"old", "new"} {
+		require.NoError(t, d.Set([]byte("a"), []byte(value), nil))
+		require.NoError(t, d.RangeKeySet([]byte("a"), []byte("b"), []byte("@5"), []byte("rk"), nil))
+		require.NoError(t, d.Flush())
+	}
+
+	toggle.On()
+	err = d.Compact(context.Background(), []byte("a"), []byte("b"), false)
+	toggle.Off()
+	require.Equal(t, uint64(1), counter.Load())
+	require.ErrorIs(t, err, counter.LastError())
+
+	// The failed compaction must leave both inputs and the point key intact.
+	require.EqualValues(t, 2, d.Metrics().Levels[0].Tables.Count)
+	v, closer, err := d.Get([]byte("a"))
+	require.NoError(t, err)
+	defer closer.Close()
+	require.Equal(t, "new", string(v))
+}
+
 // TestCompactionValueBlockReadError tests that a failed read of a value from a
 // value block fails the compaction that needs it. The compaction's iterator
 // saves the value of the current key before looking past it in the snapshot
