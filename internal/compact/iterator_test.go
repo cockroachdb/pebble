@@ -302,6 +302,39 @@ func TestCompactionIter(t *testing.T) {
 	runTest(t, "testdata/iter_delete_sized")
 }
 
+func TestCompactionIterFirstError(t *testing.T) {
+	kvs := []base.InternalKV{
+		base.MakeInternalKV(base.ParseInternalKey("a#2,SET"), []byte("a")),
+		base.MakeInternalKV(base.ParseInternalKey("b#1,SET"), []byte("b")),
+	}
+	rangeKeys := []keyspan.Span{keyspan.ParseSpan("a-c:{(#3,RANGEKEYSET,@1,foo)}")}
+	cfg := IterConfig{
+		Comparer:         base.DefaultComparer,
+		Merge:            base.DefaultMerger.Merge,
+		TombstoneElision: NoTombstoneElision(),
+		RangeKeyElision:  NoTombstoneElision(),
+	}
+
+	for _, failingIter := range []string{"rangedel", "rangekey"} {
+		t.Run(failingIter, func(t *testing.T) {
+			pointIter, rangeDelIter, rangeKeyIter := makeInputIters(kvs, nil, rangeKeys)
+			const probe = "(If OpFirst ErrInjected noop)"
+			switch failingIter {
+			case "rangedel":
+				rangeDelIter = keyspan.ParseAndAttachProbes(rangeDelIter, io.Discard, probe)
+			case "rangekey":
+				rangeKeyIter = keyspan.ParseAndAttachProbes(rangeKeyIter, io.Discard, probe)
+			}
+
+			r := NewRunner(RunnerConfig{}, NewIter(cfg, pointIter, rangeDelIter, rangeKeyIter))
+			require.False(t, r.MoreDataToWrite())
+			res := r.Finish()
+			require.ErrorIs(t, res.Err, keyspan.ErrInjected.Error())
+			require.Empty(t, res.Tables)
+		})
+	}
+}
+
 // mockBlobValueFetcher is a dummy ValueFetcher implementation which produces
 // string values referencing the blobref.
 type mockBlobValueFetcher struct{}
