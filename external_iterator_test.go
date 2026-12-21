@@ -127,8 +127,8 @@ func (ff *flakyFile) ReadAt(p []byte, off int64) (n int, err error) {
 func (ff *flakyFile) Close() error { return nil }
 
 // TestExternalIteratorSyntheticSeqNums verifies that each file opened by
-// NewExternalIter receives the same non-zero SyntheticSeqNum for its point
-// iterator and its range-deletion iterator (descending from the total file
+// NewExternalIter receives the same non-zero SyntheticSeqNum for its point,
+// range-deletion and range-key iterators (descending from the total file
 // count down to 1). Regression test for #5617, where decrementing seqNum
 // before constructing the range-deletion iterator gave each file's range
 // deletions seqNum-1 and left the last file with NoSyntheticSeqNum (0).
@@ -215,6 +215,22 @@ func TestExternalIteratorSyntheticSeqNums(t *testing.T) {
 					require.Len(t, span.Keys, 1)
 					require.Equal(t, wantSeq, span.Keys[0].SeqNum(), "level %d rangeDelIter synthetic seqnum", i)
 				}
+
+				// The files' range keys have the values rk0, rk1, ... in level order.
+				wantRangeKeys := make(map[string]base.SeqNum)
+				for i := range total {
+					wantRangeKeys[fmt.Sprintf("rk%d", i)] = base.SeqNum(total - i)
+				}
+				require.NotNil(t, it.rangeKey)
+				seen := make(map[string]base.SeqNum)
+				span, err := it.rangeKey.rangeKeyIter.First()
+				for ; span != nil; span, err = it.rangeKey.rangeKeyIter.Next() {
+					for _, k := range span.Keys {
+						seen[string(k.Value)] = k.SeqNum()
+					}
+				}
+				require.NoError(t, err)
+				require.Equal(t, wantRangeKeys, seen, "range key synthetic seqnums")
 			}
 
 			t.Run("single-file", func(t *testing.T) {
