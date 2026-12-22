@@ -344,7 +344,7 @@ sst2 down to level `i + 1` and then down to level `i + 2`. Then we add
 sst3 with bounds `["h"#10, "j"#5]` to level `i` and sst1 and sst3 are
 compacted to level `i + 1` into a single sstable. This new sstable
 will have bounds `["c"#8, "j"#5]` so these bounds do not help with the
-original apply-witin constraint on `["c", "g")#8` (that it should
+original apply-within constraint on `["c", "g")#8` (that it should
 apply-within `["c"#8, "e"#12]`). The narrowest we can construct (if we had
 `ImmediateSuccessor`) would be `["c", ImmediateSuccessor("e"))#8`.  Now we
 can incorrectly apply this range delete that is in level `i + 1` to `"e"#10`
