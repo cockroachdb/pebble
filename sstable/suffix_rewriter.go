@@ -418,7 +418,7 @@ func readBlockBuf(
 		// We want the buffer to be 8 byte aligned.
 		buf = slices.Grow(buf[:0], decompressedLen+8)
 		if n := uintptr(unsafe.Pointer(unsafe.SliceData(buf))) & 7; n != 0 {
-			buf = buf[8-n:]
+			buf = buf[8-n : 8-n]
 		}
 	}
 	dst := buf[:decompressedLen]
