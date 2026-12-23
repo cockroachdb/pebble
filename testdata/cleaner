@@ -280,6 +280,7 @@ sync: db1/MANIFEST-000459
 create: db1/marker.manifest.000002.MANIFEST-000459
 sync: db1/marker.manifest.000002.MANIFEST-000459
 close: db1/marker.manifest.000002.MANIFEST-000459
+sync: db1
 remove: db1/marker.manifest.000001.MANIFEST-000001
 sync: db1
 remove: db1_wal/000004.log

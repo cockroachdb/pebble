@@ -85,6 +85,7 @@ sync: test
 create: test/marker.remote-obj-catalog.000002.REMOTE-OBJ-CATALOG-000002
 sync: test/marker.remote-obj-catalog.000002.REMOTE-OBJ-CATALOG-000002
 close: test/marker.remote-obj-catalog.000002.REMOTE-OBJ-CATALOG-000002
+sync: test
 remove: test/marker.remote-obj-catalog.000001.REMOTE-OBJ-CATALOG-000001
 sync: test
 remove: test/REMOTE-OBJ-CATALOG-000001
@@ -170,6 +171,7 @@ sync: test
 create: test/marker.remote-obj-catalog.000003.REMOTE-OBJ-CATALOG-000003
 sync: test/marker.remote-obj-catalog.000003.REMOTE-OBJ-CATALOG-000003
 close: test/marker.remote-obj-catalog.000003.REMOTE-OBJ-CATALOG-000003
+sync: test
 remove: test/marker.remote-obj-catalog.000002.REMOTE-OBJ-CATALOG-000002
 sync: test
 remove: test/REMOTE-OBJ-CATALOG-000002
@@ -197,6 +199,7 @@ sync: test
 create: test/marker.remote-obj-catalog.000004.REMOTE-OBJ-CATALOG-000004
 sync: test/marker.remote-obj-catalog.000004.REMOTE-OBJ-CATALOG-000004
 close: test/marker.remote-obj-catalog.000004.REMOTE-OBJ-CATALOG-000004
+sync: test
 remove: test/marker.remote-obj-catalog.000003.REMOTE-OBJ-CATALOG-000003
 sync: test
 remove: test/REMOTE-OBJ-CATALOG-000003
@@ -232,6 +235,7 @@ sync: test
 create: test/marker.remote-obj-catalog.000005.REMOTE-OBJ-CATALOG-000005
 sync: test/marker.remote-obj-catalog.000005.REMOTE-OBJ-CATALOG-000005
 close: test/marker.remote-obj-catalog.000005.REMOTE-OBJ-CATALOG-000005
+sync: test
 remove: test/marker.remote-obj-catalog.000004.REMOTE-OBJ-CATALOG-000004
 sync: test
 remove: test/REMOTE-OBJ-CATALOG-000004
@@ -258,6 +262,7 @@ sync: test
 create: test/marker.remote-obj-catalog.000006.REMOTE-OBJ-CATALOG-000006
 sync: test/marker.remote-obj-catalog.000006.REMOTE-OBJ-CATALOG-000006
 close: test/marker.remote-obj-catalog.000006.REMOTE-OBJ-CATALOG-000006
+sync: test
 remove: test/marker.remote-obj-catalog.000005.REMOTE-OBJ-CATALOG-000005
 sync: test
 remove: test/REMOTE-OBJ-CATALOG-000005
@@ -270,6 +275,7 @@ sync: test
 create: test/marker.remote-obj-catalog.000007.REMOTE-OBJ-CATALOG-000007
 sync: test/marker.remote-obj-catalog.000007.REMOTE-OBJ-CATALOG-000007
 close: test/marker.remote-obj-catalog.000007.REMOTE-OBJ-CATALOG-000007
+sync: test
 remove: test/marker.remote-obj-catalog.000006.REMOTE-OBJ-CATALOG-000006
 sync: test
 remove: test/REMOTE-OBJ-CATALOG-000006
@@ -284,6 +290,7 @@ sync: test
 create: test/marker.remote-obj-catalog.000008.REMOTE-OBJ-CATALOG-000008
 sync: test/marker.remote-obj-catalog.000008.REMOTE-OBJ-CATALOG-000008
 close: test/marker.remote-obj-catalog.000008.REMOTE-OBJ-CATALOG-000008
+sync: test
 remove: test/marker.remote-obj-catalog.000007.REMOTE-OBJ-CATALOG-000007
 sync: test
 remove: test/REMOTE-OBJ-CATALOG-000007

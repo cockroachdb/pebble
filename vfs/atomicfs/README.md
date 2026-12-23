@@ -6,10 +6,9 @@ creates, and what to watch out for on Linux vs. Windows.
 ## 1. What is a “marker”?
 
 A *marker* is simply a file whose name encodes a string value and a
-monotonically increasing counter.  By always creating a *new* file for the next
-value (and then deleting the old one), the code ensures that at any point
-on-disk there is exactly one visible marker file whose name tells you “the
-current value is X, at iteration N.”
+monotonically increasing counter.  Each new value gets a *new* file. If both
+the old and new files are present, the highest iteration determines the
+current value.
 
 Filenames have the pattern:
 
@@ -68,8 +67,12 @@ Once you have a `*Marker`, you can do two things:
 1. Increment the internal `iter` counter.
 2. Build a filename `marker.<name>.<iter>.<newValue>`.
 3. Create that file via `fs.Create(...)`.
-4. Close it, then delete the old `marker.*` file.
-5. Call `dirFD.Sync()` to flush the directory metadata.
+4. Sync and close the new file.
+5. Call `SyncDir()` to make the new directory entry durable.
+6. If replacing a marker, delete the old file and call `SyncDir()` again.
+
+Without the first directory sync, a crash could persist the deletion but
+lose the creation, leaving neither marker.
 
 If deletion of the old file fails, it’s remembered in an `obsoleteFiles` slice
 for later cleanup.
@@ -137,11 +140,11 @@ filename (so avoid `/`).
 
 - **Naming scheme**: `marker.<name>.<6-digit-iter>.<value>`
 - **Read/Locate**: scan the directory, pick the highest iter.
-- **Move**: create new marker file, delete old, sync.
+- **Move**: create, sync and close the new file, sync the directory, then
+  delete the old file (if any) and sync the directory again.
 - **Cleanup**: `RemoveObsolete()` for any leftovers.
 - **Linux vs. Windows**: watch case sensitivity, directory‐sync semantics, and
   open‐file deletion behavior.
 
-This pattern guarantees that at most one marker file is “current,” and that any
-failure mid‐move leaves you either at the old value or the new one—never a
-corrupted state.
+On filesystems that honor directory syncs, a crash during replacement of
+a durable marker leaves either the old value or the new one.
