@@ -220,24 +220,19 @@ func (a *Marker) Move(newValue string) error {
 		return err
 	}
 
-	// Remove the now defunct file. If an error is surfaced, we record
-	// the file as an obsolete file.  The file's presence does not
-	// affect correctness, and it will be cleaned up the next time
-	// RemoveObsolete is called, either by this process or the next.
 	if oldFilename != "" {
+		// Make the new directory entry durable before removing the old one.
+		// Otherwise a crash could persist the unlink but not the creation.
+		if err := a.SyncDir(); err != nil {
+			return err
+		}
+
+		// A leftover marker is harmless. Record it for RemoveObsolete.
 		if err := a.fs.Remove(a.fs.PathJoin(a.dir, oldFilename)); err != nil && !oserror.IsNotExist(err) {
 			a.obsoleteFiles = append(a.obsoleteFiles, oldFilename)
 		}
 	}
-
-	// Sync the directory to ensure marker movement is synced.
-	if err := a.dirFD.Sync(); err != nil {
-		// Fsync errors are unrecoverable.
-		// See https://wiki.postgresql.org/wiki/Fsync_Errors and
-		// https://danluu.com/fsyncgate.
-		panic(errors.WithStack(err))
-	}
-	return nil
+	return a.SyncDir()
 }
 
 // NextIter returns the next iteration number that the marker will use.
