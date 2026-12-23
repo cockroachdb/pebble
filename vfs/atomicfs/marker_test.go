@@ -200,6 +200,42 @@ func TestMarker_StrictSync(t *testing.T) {
 	require.NoError(t, m.Close())
 }
 
+func TestMarker_CrashDuringMove(t *testing.T) {
+	mem := vfs.NewCrashableMem()
+	var ops []string
+	var crash *vfs.MemFS
+	fs := vfs.WithLogging(mem, func(format string, args ...interface{}) {
+		op := fmt.Sprintf(format, args...)
+		ops = append(ops, op)
+		if op == "remove: marker.foo.000001.old" {
+			// WithLogging runs before the operation. Model a crash that
+			// persists the unlink but drops any unsynced creation.
+			crash = mem.CrashClone(vfs.CrashCloneCfg{UnsyncedDataPercent: 0})
+			require.NoError(t, crash.Remove("marker.foo.000001.old"))
+		}
+	})
+	m, _, err := LocateMarker(fs, "", "foo")
+	require.NoError(t, err)
+	require.NoError(t, m.Move("old"))
+	ops = nil
+	require.NoError(t, m.Move("new"))
+	require.NotNil(t, crash)
+	value, err := ReadMarker(crash, "", "foo")
+	require.NoError(t, err)
+	if value != "new" {
+		t.Fatalf("after unlink persisted, recovered %q, want new; operations: %v", value, ops)
+	}
+	require.Equal(t, []string{
+		"create: marker.foo.000002.new",
+		"sync: marker.foo.000002.new",
+		"close: marker.foo.000002.new",
+		"sync: ",
+		"remove: marker.foo.000001.old",
+		"sync: ",
+	}, ops)
+	require.NoError(t, m.Close())
+}
+
 // TestMarker_FaultTolerance attempts a series of operations on atomic
 // markers, injecting errors at successively higher indexed operations.
 // It completes when an error is never injected, because the index is
