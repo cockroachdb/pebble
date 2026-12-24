@@ -433,8 +433,12 @@ func (i *Iter) readFirstKey() error {
 	if shared := *((*uint8)(ptr)); shared == 0 {
 		ptr = unsafe.Add(ptr, 1)
 	} else {
-		// The shared length is != 0, which is invalid.
-		panic(errors.AssertionFailedf("first key in block must have zero shared length"))
+		// The shared length is != 0, which is invalid. This is reachable with
+		// corrupt block contents (e.g. a block decompressed into a reused,
+		// non-zeroed buffer), so return a corruption error rather than panicking:
+		// Init may run on background goroutines (compactions), where a panic
+		// crashes the process.
+		return base.CorruptionErrorf("pebble/table: invalid firstKey in block: first key has non-zero shared length")
 	}
 
 	var unshared uint32
