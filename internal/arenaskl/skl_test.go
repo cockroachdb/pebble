@@ -797,6 +797,7 @@ func (s *Skiplist) bytesIterated(t *testing.T) (bytesIterated uint64) {
 	if x.Close() != nil {
 		return 0
 	}
+	require.Nil(t, x.(*flushIterator).bytesIterated)
 	return bytesIterated
 }
 
