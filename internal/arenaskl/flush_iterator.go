@@ -30,6 +30,11 @@ type flushIterator struct {
 // flushIterator implements the base.InternalIterator interface.
 var _ base.InternalIterator = (*flushIterator)(nil)
 
+func (it *flushIterator) Close() error {
+	*it = flushIterator{}
+	return nil
+}
+
 func (it *flushIterator) String() string {
 	return "memtable"
 }
