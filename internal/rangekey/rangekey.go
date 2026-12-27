@@ -199,8 +199,12 @@ func DecodeIntoSpan(cmp base.Compare, ik base.InternalKey, v []byte, s *keyspan.
 	if cmp(s.End, endKey) != 0 {
 		return base.CorruptionErrorf("pebble: corrupt range key fragmentation")
 	}
-	s.Keys, err = appendKeys(s.Keys, ik, v)
-	return err
+	keys, err := appendKeys(s.Keys, ik, v)
+	if err != nil {
+		return err
+	}
+	s.Keys = keys
+	return nil
 }
 
 func appendKeys(buf []keyspan.Key, ik base.InternalKey, v []byte) ([]keyspan.Key, error) {
@@ -324,7 +328,7 @@ func DecodeEndKey(kind base.InternalKeyKind, data []byte) (endKey, value []byte,
 
 	case base.InternalKeyKindRangeKeySet, base.InternalKeyKindRangeKeyUnset:
 		v, n := binary.Uvarint(data)
-		if n <= 0 || uint64(n)+v >= uint64(len(data)) {
+		if n <= 0 || v >= uint64(len(data)-n) {
 			return nil, nil, base.CorruptionErrorf("pebble: unable to decode range key end from %s", kind)
 		}
 		endKey, value = data[n:n+int(v)], data[n+int(v):]
@@ -413,12 +417,13 @@ func decodeSuffix(data []byte) (suffix, rest []byte, ok bool) {
 func decodeVarstring(data []byte) (v, rest []byte, ok bool) {
 	// Decode the length of the string.
 	l, n := binary.Uvarint(data)
-	if n <= 0 {
-		return nil, nil, ok
+	if n <= 0 || l > uint64(len(data)-n) {
+		return nil, nil, false
 	}
 
 	// Extract the string itself.
-	return data[n : n+int(l)], data[n+int(l):], true
+	end := n + int(l)
+	return data[n:end], data[end:], true
 }
 
 // IsRangeKey returns true if the given key kind is one of the range key kinds.
