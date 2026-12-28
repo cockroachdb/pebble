@@ -207,15 +207,15 @@ func (r *Runner) WriteTable(
 	} else {
 		r.tables[len(r.tables)-1].BlobReferences = valSepMeta.BlobReferences
 		r.tables[len(r.tables)-1].BlobReferenceDepth = valSepMeta.BlobReferenceDepth
-		if len(valSepMeta.NewBlobFiles) != 0 {
-			for _, bf := range valSepMeta.NewBlobFiles {
-				r.blobs = append(r.blobs, OutputBlob{
-					Stats:    bf.FileStats,
-					ObjMeta:  bf.FileObject,
-					Metadata: bf.FileMetadata,
-				})
-			}
-		}
+	}
+	// Record the blob files even if there was an error: the caller of Finish is
+	// responsible for removing all the objects that were created.
+	for _, bf := range valSepMeta.NewBlobFiles {
+		r.blobs = append(r.blobs, OutputBlob{
+			Stats:    bf.FileStats,
+			ObjMeta:  bf.FileObject,
+			Metadata: bf.FileMetadata,
+		})
 	}
 
 	err = errors.CombineErrors(err, tw.Close())

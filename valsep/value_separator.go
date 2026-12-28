@@ -373,7 +373,9 @@ func (vs *ValueSeparator) preserveBlobReference(
 }
 
 // closeWriters closes any open blob file writers, returning metadata about
-// the newly written blob files.
+// the newly written blob files. If an error is returned, newBlobFiles still
+// describes every blob file that was created, so that the caller can remove
+// them.
 func (vs *ValueSeparator) closeWriters(
 	outputBlobRefs manifest.BlobReferences,
 ) (newBlobFiles []NewBlobFileInfo, referencedValueSize uint64, err error) {
@@ -382,11 +384,16 @@ func (vs *ValueSeparator) closeWriters(
 		if writer.fileWriter == nil {
 			continue
 		}
-		stats, err := writer.fileWriter.Close()
-		if err != nil {
-			return nil, 0, err
-		}
+		stats, closeErr := writer.fileWriter.Close()
 		vs.blobTiers[i].writer.fileWriter = nil
+		if closeErr != nil {
+			err = errors.CombineErrors(err, closeErr)
+			newBlobFiles = append(newBlobFiles, NewBlobFileInfo{
+				FileObject:   writer.objMeta,
+				FileMetadata: &manifest.PhysicalBlobFile{FileNum: writer.objMeta.DiskFileNum},
+			})
+			continue
+		}
 		meta := &manifest.PhysicalBlobFile{
 			FileNum:      writer.objMeta.DiskFileNum,
 			Size:         stats.FileLen,
@@ -408,7 +415,7 @@ func (vs *ValueSeparator) closeWriters(
 		})
 	}
 
-	return newBlobFiles, referencedValueSize, nil
+	return newBlobFiles, referencedValueSize, err
 }
 
 func (vs *ValueSeparator) getWriter(blobTier base.StorageTier) (*blobWriterAndMeta, error) {
@@ -474,7 +481,7 @@ func (vs *ValueSeparator) FinishOutput() (ValueSeparationMetadata, error) {
 
 	newBlobFiles, newReferencedValueSize, err := vs.closeWriters(references)
 	if err != nil {
-		return ValueSeparationMetadata{}, err
+		return ValueSeparationMetadata{NewBlobFiles: newBlobFiles}, err
 	}
 
 	referenceSize := vs.blobTiers[base.HotTier].totalPreservedValueSize + newReferencedValueSize
