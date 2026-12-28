@@ -164,9 +164,10 @@ func (w *SSTBlobWriter) Close() error {
 	meta, err := w.valSep.FinishOutput()
 	if err != nil {
 		w.err = errors.CombineErrors(w.err, err)
-	}
-	for _, blobFile := range meta.NewBlobFiles {
-		w.blobFilesMeta = append(w.blobFilesMeta, blobFile.FileStats)
+	} else {
+		for _, blobFile := range meta.NewBlobFiles {
+			w.blobFilesMeta = append(w.blobFilesMeta, blobFile.FileStats)
+		}
 	}
 	w.closed = true
 	return w.err

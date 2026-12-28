@@ -56,7 +56,8 @@ type ValueSeparation interface {
 	// FinishOutput is called when a compaction is finishing an output sstable.
 	// It returns the table's blob references, which will be added to the
 	// table's TableMetadata, and stats and metadata describing a newly
-	// constructed blob file if any.
+	// constructed blob file if any. If an error is returned, NewBlobFiles still
+	// lists any blob files that were created, so that they can be removed.
 	FinishOutput() (ValueSeparationMetadata, error)
 }
 

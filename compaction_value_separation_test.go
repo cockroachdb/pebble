@@ -5,11 +5,17 @@
 package pebble
 
 import (
+	"math/rand/v2"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/cockroachdb/pebble/internal/base"
 	"github.com/cockroachdb/pebble/internal/manifest"
+	"github.com/cockroachdb/pebble/internal/testutils"
 	"github.com/cockroachdb/pebble/sstable"
+	"github.com/cockroachdb/pebble/vfs"
+	"github.com/cockroachdb/pebble/vfs/errorfs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -302,4 +308,48 @@ func TestShouldWriteBlobFiles(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestFailedFlushRemovesBlobFile verifies that a blob file is removed if
+// writing it fails during a flush, like the flush's output sstables are.
+func TestFailedFlushRemovesBlobFile(t *testing.T) {
+	const numFailures = 3
+	mem := vfs.NewMem()
+	var blobWrites atomic.Int32
+	fs := errorfs.Wrap(mem, errorfs.InjectorFunc(func(op errorfs.Op) error {
+		if op.Kind == errorfs.OpFileWrite && strings.HasSuffix(op.Path, ".blob") &&
+			blobWrites.Add(1) <= numFailures {
+			return errorfs.ErrInjected
+		}
+		return nil
+	}))
+	d, err := Open("", &Options{
+		FS:                 fs,
+		FormatMajorVersion: FormatNewest,
+		Logger:             testutils.Logger{T: t},
+	})
+	require.NoError(t, err)
+	defer func() { require.NoError(t, d.Close()) }()
+
+	// Use an incompressible value which is larger than the write buffer, so that
+	// the write fails before the blob file is finished.
+	value := make([]byte, 64<<10)
+	for i := range value {
+		value[i] = byte(rand.Uint32())
+	}
+	require.NoError(t, d.Set([]byte("a"), value, nil))
+	// The flush is retried until it succeeds.
+	require.NoError(t, d.Flush())
+	require.Greater(t, blobWrites.Load(), int32(numFailures))
+	d.TestOnlyWaitForCleaning()
+
+	ls, err := mem.List("")
+	require.NoError(t, err)
+	var blobFiles []string
+	for _, name := range ls {
+		if strings.HasSuffix(name, ".blob") {
+			blobFiles = append(blobFiles, name)
+		}
+	}
+	require.Len(t, blobFiles, 1)
 }
