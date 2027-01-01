@@ -2471,6 +2471,111 @@ func TestIngestError(t *testing.T) {
 	}
 }
 
+// TestIngestAndExciseError injects a failure at each successive read while
+// finding the point key bounds of the virtual tables on either side of a cut.
+func TestIngestAndExciseError(t *testing.T) {
+	defer leaktest.AfterTest(t)()
+	// Ingest d into a table with keys a, c, e, g. For ingest splits, excise
+	// one end of the table so only the split at d seeks on the specified side.
+	for _, tc := range []struct {
+		split                  bool
+		side, start, end, want string
+	}{
+		{false, "Left", "c", "e", "adeg"},
+		{false, "Right", "c", "e", "adeg"},
+		{true, "Left", "a", "b", "cdeg"},
+		{true, "Right", "g", "h", "acde"},
+	} {
+		t.Run(fmt.Sprintf("split=%t/%s", tc.split, tc.side), func(t *testing.T) {
+			span := KeyRange{Start: []byte(tc.start), End: []byte(tc.end)}
+			for i := int32(0); ; i++ {
+				counter := &errorfs.Counter{Injector: errorfs.ErrInjected.If(errorfs.And(
+					errorfs.OpKindIn("OpFileReadAt", errorfs.MakeOpKinds(errorfs.OpFileReadAt)),
+					errorfs.CallStackIncludes("determine"+tc.side+"TableBounds"),
+					errorfs.OnIndex(i),
+				))}
+				testIngestAndExciseError(t, counter, tc.split, span, tc.want)
+				if counter.Load() == 0 {
+					require.Positive(t, i, "no reads while determining table bounds")
+					break
+				}
+			}
+		})
+	}
+}
+
+func testIngestAndExciseError(
+	t *testing.T, counter *errorfs.Counter, split bool, span KeyRange, want string,
+) {
+	mem := vfs.NewMem()
+	// Keep the point blocks uncached so that both seeks read from the FS.
+	cache := NewCache(0)
+	defer cache.Unref()
+	opts := &Options{
+		FS:                          errorfs.Wrap(mem, counter),
+		Cache:                       cache,
+		FormatMajorVersion:          internalFormatNewest,
+		IngestSplit:                 func() bool { return split },
+		Logger:                      testutils.Logger{T: t},
+		DisableAutomaticCompactions: true,
+		DisableTableStats:           true,
+	}
+	d, err := Open("", opts)
+	require.NoError(t, err)
+	defer func() {
+		if d != nil && d.closed.Load() == nil {
+			require.NoError(t, d.Close())
+		}
+	}()
+	build := func(path, keys string) {
+		f, err := mem.Create(path, vfs.WriteCategoryUnspecified)
+		require.NoError(t, err)
+		w := sstable.NewWriter(objstorageprovider.NewFileWritable(f), sstable.WriterOptions{BlockSize: 1})
+		for i := range keys {
+			require.NoError(t, w.Set([]byte(keys[i:i+1]), nil))
+		}
+		require.NoError(t, w.Close())
+	}
+	build("base", "aceg")
+	require.NoError(t, d.Ingest(t.Context(), []string{"base"}))
+	ingest := func() error {
+		build("ext", "d")
+		_, err := d.IngestAndExcise(t.Context(), []string{"ext"}, nil, nil, span)
+		return err
+	}
+	check := func(want string) {
+		t.Helper()
+		iter, err := d.NewIter(nil)
+		require.NoError(t, err)
+		var keys []byte
+		for ok := iter.First(); ok; ok = iter.Next() {
+			keys = append(keys, iter.Key()...)
+		}
+		require.NoError(t, iter.Close())
+		require.Equal(t, want, string(keys))
+	}
+	err = ingest()
+	if counter.Load() > 0 {
+		// Catch a leaked manifest lock before the retry can block on it.
+		d.mu.Lock()
+		writing := d.mu.versions.writing
+		d.mu.Unlock()
+		require.False(t, writing, "manifest lock still held")
+		require.ErrorIs(t, err, counter.LastError())
+		check("aceg")
+		require.NoError(t, ingest())
+	} else {
+		require.NoError(t, err)
+	}
+	check(want)
+	require.NoError(t, d.Set([]byte("z"), nil, nil))
+	require.NoError(t, d.Flush())
+	require.NoError(t, d.Close())
+	d, err = Open("", opts)
+	require.NoError(t, err)
+	check(want + "z")
+}
+
 func TestIngestIdempotence(t *testing.T) {
 	defer leaktest.AfterTest(t)()
 	// Use an on-disk filesystem, because Ingest with a MemFS will copy, not
